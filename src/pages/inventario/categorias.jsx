@@ -43,9 +43,8 @@ export default function Categorias() {
 
   const cargarCategorias = async () => {
     try {
-      const res = await api.get("/categorias");
-
-      setCategorias(res.data);
+      const res = await api.get("/categorias/stock");
+      setCategorias(res.data); // Espera { id, nombreCategoria, cantidad }
     } catch (err) {
       toast.error("Error al cargar categorías");
     }
@@ -66,11 +65,9 @@ export default function Categorias() {
     try {
       if (modoEdicion) {
         await api.put(`/categorias/${categoriaActual.id}`, data);
-
         toast.success("Categoría actualizada");
       } else {
         await api.post("/categorias", data);
-
         toast.success("Categoría creada");
       }
       cargarCategorias();
@@ -81,10 +78,10 @@ export default function Categorias() {
   };
 
   return (
-    <div className="p-6 max-w-3xl mx-auto">
+    <div className="p-6 max-w-4xl mx-auto">
       <Card>
         <CardHeader className="flex flex-row justify-between items-center">
-          <CardTitle className="text-2xl font-bold">Categorías</CardTitle>
+          <CardTitle className="text-2xl font-bold">Categorías y Stock</CardTitle>
           <Button
             onClick={() => abrirModal()}
             className="bg-blue-600 text-black hover:bg-blue-700 font-semibold"
@@ -100,6 +97,7 @@ export default function Categorias() {
                 <tr>
                   <th className="text-left p-2 hidden">ID</th>
                   <th className="text-left p-2">Nombre</th>
+                  <th className="text-left p-2">Stock</th>
                   <th className="text-right p-2">Acciones</th>
                 </tr>
               </thead>
@@ -108,6 +106,7 @@ export default function Categorias() {
                   <tr key={categoria.id} className="border-t">
                     <td className="p-2 hidden">{categoria.id}</td>
                     <td className="p-2">{categoria.nombreCategoria}</td>
+                    <td className="p-2">{categoria.cantidad ?? 0}</td>
                     <td className="p-2 text-right">
                       <Button
                         size="icon"
