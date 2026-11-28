@@ -15,17 +15,13 @@ import {
   SelectTrigger,
   SelectValue,
 } from "../../components/ui/select";
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogFooter,
-} from "../../components/ui/dialog";
 import { toast } from "sonner";
 import api from "@/utils/axios";
 import { useUser } from "@/utils/UserContext";
 import { crearLog } from "@/utils/logs";
+import CrearEventoDialog from "./components/CrearEventoDialog";
+import EditarHoraFinDialog from "./components/EditarHoraFinDialog";
+import UserInfoCard from "./components/UserInfoCard";
 
 const nombreEventoValido = (nombre) =>
   /^[a-zA-ZÁÉÍÓÚáéíóúÑñÜü0-9\s-]+$/.test(nombre);
@@ -50,28 +46,6 @@ export default function AsistenciaEvento() {
   const [nuevaHoraFin, setNuevaHoraFin] = useState("");
   const [nombreError, setNombreError] = useState("");
   const [horaError, setHoraError] = useState("");
-  const [windowSize, setWindowSize] = useState({
-    width: typeof window !== "undefined" ? window.innerWidth : 0,
-    height: typeof window !== "undefined" ? window.innerHeight : 0,
-  });
-
-  useEffect(() => {
-    const handleResize = () =>
-      setWindowSize({ width: window.innerWidth, height: window.innerHeight });
-    window.addEventListener("resize", handleResize);
-    return () => window.removeEventListener("resize", handleResize);
-  }, []);
-
-  const isDesktop = windowSize.width >= 768; // md: 768px breakpoint
-  const availableHeight = isDesktop
-    ? windowSize.height - 200 // ajusta 200px según header + paddings
-    : undefined;
-  const inputHeight = isDesktop
-    ? Math.max(15, Math.floor((availableHeight || 400) / 13))
-    : 32;
-  const labelHeight = isDesktop
-    ? Math.max(8, Math.floor(inputHeight / 12))
-    : 15;
 
   useEffect(() => {
     if (newEvent.nombre && !nombreEventoValido(newEvent.nombre)) {
@@ -93,8 +67,7 @@ export default function AsistenciaEvento() {
     }
   }, [newEvent.nombre, newEvent.horaIngreso, newEvent.horaSalida]);
 
-  // Cargar eventos disponibles al montar y después de crear uno nuevo
-  const fetchEvents = async () => {
+  const fetchEvents = useCallback(async () => {
     try {
       setIsLoading(true);
       const response = await api.get("/asistencias/eventos-disponibles");
@@ -111,11 +84,11 @@ export default function AsistenciaEvento() {
     } finally {
       setIsLoading(false);
     }
-  };
+  }, [user.userId]);
 
   useEffect(() => {
     fetchEvents();
-  }, []);
+  }, [fetchEvents]);
 
   useEffect(() => {
     if (inputRef.current && selectedEvent && !showCreateEvent) {
@@ -123,7 +96,6 @@ export default function AsistenciaEvento() {
     }
   }, [selectedEvent, showCreateEvent]);
 
-  // Crear nuevo evento
   const handleCreateEvent = async (e) => {
     e.preventDefault();
     if (!newEvent.nombre || !newEvent.horaIngreso || !newEvent.horaSalida) {
@@ -169,7 +141,6 @@ export default function AsistenciaEvento() {
     }
   };
 
-  // Obtener info de usuario
   const fetchUserInfo = useCallback(
     async (tag) => {
       if (processing) return;
@@ -212,10 +183,9 @@ export default function AsistenciaEvento() {
         setIsLoading(false);
       }
     },
-    [processing]
+    [processing, user.userId]
   );
 
-  // Registrar asistencia en evento
   const registerEventAttendance = useCallback(
     async (tag) => {
       if (!tag || !selectedEvent) {
@@ -231,7 +201,6 @@ export default function AsistenciaEvento() {
           "/asistencias/registrar-asistencia-evento",
           { rfid: tag, eventoNombre: selectedEvent }
         );
-        console.log(response.data);
         if (response.status === 200) {
           const { mensaje } = response.data;
           toast.success(mensaje, {
@@ -265,10 +234,9 @@ export default function AsistenciaEvento() {
         setIsLoading(false);
       }
     },
-    [selectedEvent]
+    [selectedEvent, user.userId]
   );
 
-  // Escaneo de tag
   const handleTagChange = (e) => {
     const tag = e.target.value;
     setRfidTag(tag);
@@ -280,10 +248,6 @@ export default function AsistenciaEvento() {
     }
   }, [rfidTag]);
 
-  const horaFinActual =
-    availableEvents.find(
-      (ev) => ev === selectedEvent || ev.nombre === selectedEvent
-    )?.horaSalida || "";
   const handleEditarHoraFin = async (e) => {
     e.preventDefault();
     if (!selectedEvent || !nuevaHoraFin) return;
@@ -317,7 +281,6 @@ export default function AsistenciaEvento() {
     }
   };
 
-  //Obtener hora de fin del evento seleccionado
   const fetchHoraFinEvento = async (eventoNombre) => {
     try {
       const response = await api.post("/asistencias/evento/hora-fin", {
@@ -333,14 +296,14 @@ export default function AsistenciaEvento() {
         `ERROR: No se pudo obtener la hora de fin del evento ${eventoNombre}: ${error.message}`,
         user.userId
       );
-      setShowEditHoraFin(false); // Cierra el modal de edición
+      setShowEditHoraFin(false);
       setNuevaHoraFin("");
       return "";
     }
   };
 
   return (
-    <div className=" w-full flex items-center justify-center px-1 sm:px-0 mt-20 ">
+    <div className="w-full flex items-center justify-center px-1 sm:px-0 mt-20">
       <Card className="w-full max-w-sm sm:max-w-md md:max-w-lg mt-0">
         <CardHeader className="flex flex-col items-center">
           <CardTitle>Registro de Asistencia en Evento</CardTitle>
@@ -351,8 +314,7 @@ export default function AsistenciaEvento() {
           </CardDescription>
         </CardHeader>
         <CardContent className="flex flex-col items-center gap-4">
-          {/* Botón para crear evento, arriba y centrado */}
-          <div className="w-full flex justify-center mb-2  gap-2">
+          <div className="w-full flex justify-center mb-2 gap-2">
             <Button
               type="button"
               variant="outline"
@@ -375,16 +337,13 @@ export default function AsistenciaEvento() {
               Editar hora de fin
             </Button>
           </div>
-          {/* Selector de eventos */}
+
           <Select
             value={selectedEvent}
             onValueChange={setSelectedEvent}
             disabled={showCreateEvent}
           >
-            <SelectTrigger
-              className="w-full text-sm sm:text-sm md:text-[13px]"
-              style={{ minHeight: inputHeight }}
-            >
+            <SelectTrigger className="w-full text-sm sm:text-sm md:text-[13px]">
               <SelectValue placeholder="Seleccionar evento" />
             </SelectTrigger>
             <SelectContent>
@@ -401,124 +360,28 @@ export default function AsistenciaEvento() {
               )}
             </SelectContent>
           </Select>
-          {/* Dialog para crear evento */}
-          <Dialog open={showCreateEvent} onOpenChange={setShowCreateEvent}>
-            <DialogContent>
-              <DialogHeader>
-                <DialogTitle>Crear nuevo evento</DialogTitle>
-              </DialogHeader>
-              <form
-                className="flex flex-col gap-3"
-                onSubmit={handleCreateEvent}
-              >
-                <Input
-                  placeholder="Nombre del evento"
-                  value={newEvent.nombre}
-                  onChange={(e) =>
-                    setNewEvent({ ...newEvent, nombre: e.target.value })
-                  }
-                  required
-                  style={{ minHeight: inputHeight }}
-                />
-                {nombreError && (
-                  <span
-                    className="text-xs md:text-[13px] sm:text-sm text-red-500"
-                    style={{ minHeight: labelHeight }}
-                  >
-                    {nombreError}
-                  </span>
-                )}
-                <label
-                  className="text-xs md:text-[13px] sm:text-sm text-muted-foreground mb-1"
-                  style={{ minHeight: labelHeight }}
-                >
-                  Establezca la hora de inicio y fin del evento
-                </label>
-                <Input
-                  type="time"
-                  placeholder="Hora de ingreso"
-                  value={newEvent.horaIngreso}
-                  onChange={(e) =>
-                    setNewEvent({ ...newEvent, horaIngreso: e.target.value })
-                  }
-                  required
-                  style={{ minHeight: inputHeight }}
-                />
-                <Input
-                  type="time"
-                  placeholder="Hora de salida"
-                  value={newEvent.horaSalida}
-                  onChange={(e) =>
-                    setNewEvent({ ...newEvent, horaSalida: e.target.value })
-                  }
-                  required
-                  style={{ minHeight: inputHeight }}
-                />
-                {horaError && (
-                  <span
-                    className="text-xs md:text-[13px] sm:text-sm text-red-500"
-                    style={{ minHeight: labelHeight }}
-                  >
-                    {horaError}
-                  </span>
-                )}
-                <DialogFooter>
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    onClick={() => setShowCreateEvent(false)}
-                  >
-                    Cancelar
-                  </Button>
-                  <Button
-                    type="submit"
-                    disabled={isLoading || !!nombreError || !!horaError}
-                  >
-                    Guardar evento
-                  </Button>
-                </DialogFooter>
-              </form>
-            </DialogContent>
-          </Dialog>
-          {/* Dialog para editar hora de fin */}
-          <Dialog open={showEditHoraFin} onOpenChange={setShowEditHoraFin}>
-            <DialogContent>
-              <DialogHeader>
-                <DialogTitle>Editar hora de fin</DialogTitle>
-              </DialogHeader>
-              <form
-                className="flex flex-col gap-3"
-                onSubmit={handleEditarHoraFin}
-              >
-                <label
-                  className="text-xs md:text-[13px] sm:text-sm text-muted-foreground mb-1"
-                  style={{ minHeight: labelHeight }}
-                >
-                  Nueva hora de fin para <b>{selectedEvent}</b>
-                </label>
-                <Input
-                  type="time"
-                  value={nuevaHoraFin}
-                  onChange={(e) => setNuevaHoraFin(e.target.value)}
-                  required
-                  style={{ minHeight: inputHeight }}
-                />
-                <DialogFooter>
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    onClick={() => setShowEditHoraFin(false)}
-                  >
-                    Cancelar
-                  </Button>
-                  <Button type="submit" disabled={isLoading}>
-                    Guardar
-                  </Button>
-                </DialogFooter>
-              </form>
-            </DialogContent>
-          </Dialog>
-          {/* Input para escanear tag */}
+
+          <CrearEventoDialog
+            showCreateEvent={showCreateEvent}
+            setShowCreateEvent={setShowCreateEvent}
+            newEvent={newEvent}
+            setNewEvent={setNewEvent}
+            nombreError={nombreError}
+            horaError={horaError}
+            isLoading={isLoading}
+            handleCreateEvent={handleCreateEvent}
+          />
+
+          <EditarHoraFinDialog
+            showEditHoraFin={showEditHoraFin}
+            setShowEditHoraFin={setShowEditHoraFin}
+            selectedEvent={selectedEvent}
+            nuevaHoraFin={nuevaHoraFin}
+            setNuevaHoraFin={setNuevaHoraFin}
+            handleEditarHoraFin={handleEditarHoraFin}
+            isLoading={isLoading}
+          />
+
           <Input
             ref={inputRef}
             placeholder="Escanear Tag RFID"
@@ -535,29 +398,15 @@ export default function AsistenciaEvento() {
                 ) {
                   fetchUserInfo(rfidTag);
                   registerEventAttendance(rfidTag);
-                  setRfidTag(""); // Limpia el input después de procesar
+                  setRfidTag("");
                 }
               }
             }}
-            style={{ minHeight: inputHeight }}
             disabled={!selectedEvent || showCreateEvent}
           />
+
           {isLoading && <p>Cargando...</p>}
-          {userInfo && (
-            <div className="mt-4 w-full">
-              <Card>
-                <CardHeader>
-                  <CardTitle className="text-center">
-                    {userInfo.nombre} {userInfo.apellido}
-                  </CardTitle>
-                </CardHeader>
-                <CardContent>
-                  <p>Cédula: {userInfo.cedula}</p>
-                  <p>Departamento: {userInfo.departamentoNombre}</p>
-                </CardContent>
-              </Card>
-            </div>
-          )}
+          <UserInfoCard userInfo={userInfo} />
         </CardContent>
       </Card>
     </div>

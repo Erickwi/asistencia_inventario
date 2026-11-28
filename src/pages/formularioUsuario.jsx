@@ -167,12 +167,6 @@ export default function FormularioUsuario() {
   const availableHeight = isDesktop
     ? windowSize.height - 230 // ajusta 200px según header + paddings
     : undefined;
-        const inputHeight = isDesktop
-  ? Math.max(15, Math.floor((availableHeight || 400) /9 )) // mínimo 32px
-  : 32;
-  const labelHeight = isDesktop
-  ? Math.max(1, Math.floor(inputHeight / 10)) // mínimo 8px (h-2)
-  : 10;
 
 
 
@@ -568,9 +562,9 @@ return (
                       name="nombres"
                       render={({ field }) => (
                         <FormItem>
-                          <FormLabel style={{ height: labelHeight }} className="text-xs md:text-[13px] sm:text-sm">Nombres</FormLabel>
+                          <FormLabel className="text-xs md:text-[13px] sm:text-sm">Nombres</FormLabel>
                           <FormControl>
-                            <Input style={{ height: inputHeight }} className="text-xs md:text-[13px] sm:text-sm" placeholder="Ejemplo: Juan Carlos" {...field} />
+                            <Input className="text-xs md:text-[13px] sm:text-sm" placeholder="Ejemplo: Juan Carlos" {...field} />
                           </FormControl>
                           <FormMessage className="text-xs md:text-[13px] sm:text-sm"/>
                         </FormItem>
@@ -582,9 +576,9 @@ return (
                       name="apellidos"
                       render={({ field }) => (
                         <FormItem>
-                          <FormLabel style={{ height: labelHeight }} className="text-xs md:text-[13px] sm:text-sm">Apellidos</FormLabel>
+                          <FormLabel className="text-xs md:text-[13px] sm:text-sm">Apellidos</FormLabel>
                           <FormControl>
-                            <Input style={{ height: inputHeight }} className="text-xs md:text-[13px] sm:text-sm"placeholder="Ejemplo: Pérez Gómez" {...field} />
+                            <Input className="text-xs md:text-[13px] sm:text-sm" placeholder="Ejemplo: Pérez Gómez" {...field} />
                           </FormControl>
                           <FormMessage className="text-xs md:text-[13px] sm:text-sm"/>
                         </FormItem>
@@ -600,9 +594,9 @@ return (
                       min={10}
                       render={({ field }) => (
                         <FormItem>
-                          <FormLabel style={{ height: labelHeight }}    className="text-xs md:text-[13px] sm:text-sm">Cédula</FormLabel>
+                          <FormLabel className="text-xs md:text-[13px] sm:text-sm">Cédula</FormLabel>
                           <FormControl>
-                            <Input style={{ height: inputHeight }} className="text-xs md:text-[13px] sm:text-sm" placeholder="Ejemplo: 1234567890" {...field} />
+                            <Input className="text-xs md:text-[13px] sm:text-sm" placeholder="Ejemplo: 1234567890" {...field} />
                           </FormControl>
                           <FormMessage className="text-xs md:text-[13px] sm:text-sm"/>
                         </FormItem>
@@ -614,9 +608,9 @@ return (
                       name="telefono"
                       render={({ field }) => (
                         <FormItem>
-                          <FormLabel  style={{ height: labelHeight }} className="text-xs md:text-[13px] sm:text-sm">Teléfono</FormLabel>
+                          <FormLabel className="text-xs md:text-[13px] sm:text-sm">Teléfono</FormLabel>
                           <FormControl>
-                            <Input style={{ height: inputHeight }} className="text-xs md:text-[13px] sm:text-sm" placeholder="Ejemplo: 0987654321" {...field} />
+                            <Input className="text-xs md:text-[13px] sm:text-sm" placeholder="Ejemplo: 0987654321" {...field} />
                           </FormControl>
                           <FormMessage className="text-xs md:text-[13px] sm:text-sm" />
                         </FormItem>
@@ -631,9 +625,9 @@ return (
                       name="correoElectronico"
                       render={({ field }) => (
                         <FormItem>
-                          <FormLabel style={{ height: labelHeight }} className="text-xs md:text-[13px] sm:text-sm">Correo Electrónico</FormLabel>
+                          <FormLabel className="text-xs md:text-[13px] sm:text-sm">Correo Electrónico</FormLabel>
                           <FormControl>
-                            <Input style={{ height: inputHeight }} className="text-xs md:text-[13px] sm:text-sm" placeholder="usuario@correo.com" {...field} />
+                            <Input className="text-xs md:text-[13px] sm:text-sm" placeholder="usuario@correo.com" {...field} />
                           </FormControl>
                           <FormMessage className="text-xs md:text-[13px] sm:text-sm"/>
                         </FormItem>
@@ -645,11 +639,11 @@ return (
                       name="fechaNacimiento"
                       render={({ field }) => (
                         <FormItem>
-                          <FormLabel style={{ height: labelHeight }} className="text-xs md:text-[13px] sm:text-sm">Fecha de Nacimiento</FormLabel>
+                          <FormLabel className="text-xs md:text-[13px] sm:text-sm">Fecha de Nacimiento</FormLabel>
                           <Popover open={openFechaNacimiento} onOpenChange={setOpenFechaNacimiento}>
                             <PopoverTrigger asChild>
                               <FormControl>
-                                <Button style={{ height: inputHeight }}
+                                <Button
                                   variant="outline"
                                   className={cn(
                                     "w-full pl-3 text-left font-normal text-xs md:text-[13px] sm:text-sm",
@@ -699,12 +693,11 @@ return (
                       name="departamentoId"
                       render={({ field }) => (
                         <FormItem>
-                          <FormLabel style={{ height: labelHeight }} className="text-xs md:text-[13px] sm:text-sm">Departamento</FormLabel>
+                          <FormLabel className="text-xs md:text-[13px] sm:text-sm">Departamento</FormLabel>
                           <Popover>
                             <PopoverTrigger asChild>
                               <FormControl>
                                 <Button
-                                style={{ height: inputHeight }}
                                   variant="outline"
                                   role="combobox"
                                   className={cn("w-full justify-between text-xs md:text-[13px] sm:text-sm", !field.value && "text-muted-foreground")}
@@ -723,7 +716,7 @@ return (
                                   <CommandEmpty>No se encontraron departamentos.</CommandEmpty>
                                   <CommandGroup>
                                     {departamentos.map((dep) => (
-                                      <CommandItem value={dep.label} key={dep.value} onSelect={() => form.setValue("departamentoId", dep.value)}>
+                                       <CommandItem value={dep.label} key={dep.value} onSelect={() => form.setValue("departamentoId", dep.value)}>
                                         <Check className={cn("mr-2 h-4 w-4", dep.value === field.value ? "opacity-100" : "opacity-0")} />
                                         {dep.label}
                                       </CommandItem>
@@ -749,12 +742,11 @@ return (
                       name="rol"
                       render={({ field }) => (
                         <FormItem>
-                          <FormLabel style={{ height: labelHeight }} className="text-xs md:text-[13px] sm:text-sm">Rol</FormLabel>
+                          <FormLabel className="text-xs md:text-[13px] sm:text-sm">Rol</FormLabel>
                           <Popover open={openRol} onOpenChange={setOpenRol}>
                             <PopoverTrigger asChild>
                               <FormControl>
                                 <Button
-                                style={{ height: inputHeight }}
                                   variant="outline"
                                   role="combobox"
                                   className={cn(
@@ -821,7 +813,7 @@ return (
                     name="tagsRFIDTag"
                     render={() => (
                       <FormItem className="flex-1 flex flex-col">
-                        <FormLabel style={{ height: labelHeight }} className="text-xs sm:text-sm md:text-[13px]">Tarjeta RFID</FormLabel>
+                        <FormLabel className="text-xs sm:text-sm md:text-[13px]">Tarjeta RFID</FormLabel>
                         <div className="border rounded-lg p-4 bg-gray-50 dark:bg-gray-900 flex-1 flex flex-col justify-center">
                           {/* Contenido existente sin cambios */}
                           {rfidValue ? (
@@ -914,7 +906,7 @@ return (
                 name="nombreDepartamento"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel style={{ height: labelHeight }}>Nombre del Departamento</FormLabel>
+                    <FormLabel>Nombre del Departamento</FormLabel>
                     <FormControl>
                       <Input placeholder="Ejemplo: Contabilidad" className="w-full" {...field} />
                     </FormControl>
