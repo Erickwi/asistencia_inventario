@@ -105,7 +105,7 @@ describe('Componente de Asistencia', () => {
       else if (url === '/asistencias/eventos-disponibles') {
         return Promise.resolve({ data: mockEvents });
       }
-      else if (url.includes('/asistencias/filtradas')) {
+      else if (url.includes('/asistencias/filtradas') || url.includes('/asistencias/paginadas')) {
         return Promise.resolve({ data: mockEventAttendance });
       }
       return Promise.resolve({ data: [] });

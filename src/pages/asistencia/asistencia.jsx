@@ -71,7 +71,8 @@ export default function Asistencia() {
   })();
 
   const eventRecordsPerPage = recordsPerPage;
-  const totalPages = Math.ceil(filteredData.length / recordsPerPage);
+  const [serverTotalPages, setServerTotalPages] = useState(1);
+  const totalPages = serverTotalPages;
 
   const formatDateForDisplay = (dateString) => {
     if (!dateString) return "--";
@@ -101,8 +102,59 @@ export default function Asistencia() {
   const fetchRegularAttendanceTableData = useCallback(async () => {
     setIsLoading(true);
     try {
-      const response = await api.get("/asistencias/filtradas?evento=regular");
-      setFilteredData(response.data);
+      const params = new URLSearchParams({
+        page: (currentPage - 1).toString(),
+        size: recordsPerPage.toString(),
+      });
+      if (searchQuery.trim()) {
+        params.append("buscar", searchQuery.trim());
+      }
+      if (selectedDepartment && selectedDepartment !== "all") {
+        params.append("departamento", selectedDepartment);
+      }
+      if (dateFilter && dateFilter !== "all") {
+        params.append("dateFilter", dateFilter);
+      }
+
+      let response;
+      try {
+        response = await api.get(`/asistencias/paginadas?${params.toString()}`);
+      } catch (err) {
+        response = await api.get("/asistencias/filtradas?evento=regular");
+      }
+
+      const data = response.data;
+      if (data && data.content) {
+        setFilteredData(data.content);
+        setServerTotalPages(data.page?.totalPages ?? data.totalPages ?? 1);
+      } else if (Array.isArray(data)) {
+        let filtered = data;
+        if (searchQuery.trim() !== "") {
+          filtered = filtered.filter((item) =>
+            item.nombre.toLowerCase().includes(searchQuery.toLowerCase())
+          );
+        }
+        if (selectedDepartment && selectedDepartment !== "all") {
+          filtered = filtered.filter(
+            (item) => item.departamento === selectedDepartment
+          );
+        }
+        if (dateFilter && dateFilter !== "all") {
+          const now = moment();
+          filtered = filtered.filter((item) => {
+            const itemDate = moment(item.fecha);
+            if (dateFilter === "today") return itemDate.isSame(now, "day");
+            if (dateFilter === "thisWeek") return itemDate.isBetween(now.clone().startOf("week"), now.clone().endOf("week"), null, "[]");
+            if (dateFilter === "lastMonth") {
+              const lastMonth = now.clone().subtract(1, "month");
+              return itemDate.isBetween(lastMonth.startOf("month"), lastMonth.endOf("month"), null, "[]");
+            }
+            return true;
+          });
+        }
+        setFilteredData(filtered);
+        setServerTotalPages(Math.ceil(filtered.length / recordsPerPage) || 1);
+      }
       setIsLoading(false);
     } catch (err) {
       setError(err.message);
@@ -112,7 +164,7 @@ export default function Asistencia() {
       );
       setIsLoading(false);
     }
-  }, [user.userId]);
+  }, [user.userId, currentPage, recordsPerPage, searchQuery, selectedDepartment, dateFilter]);
 
   useEffect(() => {
     const fetchDepartments = async () => {
@@ -173,66 +225,10 @@ export default function Asistencia() {
   }, []);
 
   useEffect(() => {
-    let currentRegularTableData = [];
-    const loadInitialRegularTableData = async () => {
-      try {
-        const response = await api.get("/asistencias/filtradas?evento=regular");
-        currentRegularTableData = response.data;
-      } catch (err) {
-        console.error("Error loading initial regular table data:", err);
-        await crearLog(
-          `ERROR: No se pudieron cargar los datos de asistencia regular: ${err.message}`,
-          user.userId
-        );
-        currentRegularTableData = [];
-      }
-    };
-
     if (activeTab === "regular") {
-      loadInitialRegularTableData().then(() => {
-        let filtered = currentRegularTableData;
-
-        if (searchQuery.trim() !== "") {
-          filtered = filtered.filter((item) =>
-            item.nombre.toLowerCase().includes(searchQuery.toLowerCase())
-          );
-        }
-
-        if (selectedDepartment && selectedDepartment !== "all") {
-          filtered = filtered.filter(
-            (item) => item.departamento === selectedDepartment
-          );
-        }
-
-        if (dateFilter && dateFilter !== "all") {
-          const now = moment();
-          filtered = filtered.filter((item) => {
-            const itemDate = moment(item.fecha);
-            if (dateFilter === "today") {
-              return itemDate.isSame(now, "day");
-            } else if (dateFilter === "thisWeek") {
-              const startOfWeek = now.clone().startOf("week");
-              const endOfWeek = now.clone().endOf("week");
-              return itemDate.isBetween(startOfWeek, endOfWeek, null, "[]");
-            } else if (dateFilter === "lastMonth") {
-              const lastMonth = now.clone().subtract(1, "month");
-              const startOfLastMonth = lastMonth.startOf("month");
-              const endOfLastMonth = lastMonth.endOf("month");
-              return itemDate.isBetween(
-                startOfLastMonth,
-                endOfLastMonth,
-                null,
-                "[]"
-              );
-            }
-            return true;
-          });
-        }
-        setFilteredData(filtered);
-        setCurrentPage(1);
-      });
+      fetchRegularAttendanceTableData();
     }
-  }, [searchQuery, selectedDepartment, dateFilter, activeTab, user.userId]);
+  }, [activeTab, fetchRegularAttendanceTableData]);
 
   const loadEventAttendance = useCallback(async (eventName) => {
     if (!eventName) {
@@ -282,7 +278,7 @@ export default function Asistencia() {
     }
   }, [activeTab, selectedEvent, loadEventAttendance]);
 
-  const currentRecords = isDesktop
+  const currentRecords = isDesktop && Array.isArray(filteredData) && filteredData.length > recordsPerPage
     ? filteredData.slice(
         (currentPage - 1) * recordsPerPage,
         currentPage * recordsPerPage

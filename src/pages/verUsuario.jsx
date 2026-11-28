@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 import api from "@/utils/axios";
 import {
   Table,
@@ -52,6 +52,8 @@ export default function VerUsuario() {
   const [terminoBusqueda, setTerminoBusqueda] = useState("");
   const navigate = useNavigate();
   const [currentPage, setCurrentPage] = useState(1);
+  const [totalPages, setTotalPages] = useState(1);
+  const [totalUsers, setTotalUsers] = useState(0);
   // const usersPerPage = 5;
   const [windowSize, setWindowSize] = useState({
     width: typeof window !== "undefined" ? window.innerWidth : 0,
@@ -96,41 +98,68 @@ export default function VerUsuario() {
       ]
     : ["nombre", "apellido", "estado", "horario", "acciones"];
 
-  useEffect(() => {
-    const fetchData = async () => {
-      try {
-        setLoading(true);
-        const usuariosResponse = await api.get("/usuarios");
-        // Obtenemos los horarios laborales utilizando la misma ruta que en turnosLaborales.jsx
-        const horariosResponse = await api.get("/horarios-laborales");
-        setHorarios(horariosResponse.data);
-        // Mapear los usuarios y agregar la propiedad habilitado basada en status
-        const usuariosMapeados = usuariosResponse.data.map((usuario) => ({
-          ...usuario,
-          habilitado: usuario.status === 1,
-        }));
-        setUsuarios(usuariosMapeados);
-        setLoading(false);
-      } catch (error) {
-        console.error("Error al cargar datos:", error);
-        await crearLog(
-          `ERROR: Error al cargar datos: ${error.message}`,
-          user.userId
-        );
-        toast.error("Error", {
-          description: "No se pudieron cargar los horarios laborales.",
-          richColors: true,
-        });
-        setLoading(false);
-
-        // Si hay error, usamos los datos de prueba para los horarios
-        setHorarios(horariosDemo);
-        setUsuarios(usuariosDemo);
+  const fetchData = useCallback(async () => {
+    try {
+      setLoading(true);
+      const params = new URLSearchParams({
+        page: (currentPage - 1).toString(),
+        size: usersPerPage.toString(),
+      });
+      if (terminoBusqueda.trim()) {
+        params.append("buscar", terminoBusqueda.trim());
       }
-    };
 
+      let usuariosResponse;
+      try {
+        usuariosResponse = await api.get(`/usuarios/paginados?${params.toString()}`);
+      } catch (err) {
+        // Fallback si no está disponible el endpoint paginado
+        usuariosResponse = await api.get("/usuarios");
+      }
+
+      // Obtenemos los horarios laborales utilizando la misma ruta que en turnosLaborales.jsx
+      const horariosResponse = await api.get("/horarios-laborales");
+      setHorarios(horariosResponse.data);
+
+      const data = usuariosResponse.data;
+      const userList = Array.isArray(data) ? data : (data.content || []);
+      const total = Array.isArray(data)
+        ? data.length
+        : (data.page?.totalElements ?? data.totalElements ?? 0);
+      const pages = Array.isArray(data)
+        ? (Math.ceil(data.length / usersPerPage) || 1)
+        : (data.page?.totalPages ?? data.totalPages ?? 1);
+
+      // Mapear los usuarios y agregar la propiedad habilitado basada en status
+      const usuariosMapeados = userList.map((usuario) => ({
+        ...usuario,
+        habilitado: usuario.status === 1,
+      }));
+      setUsuarios(usuariosMapeados);
+      setTotalUsers(total);
+      setTotalPages(pages);
+      setLoading(false);
+    } catch (error) {
+      console.error("Error al cargar datos:", error);
+      await crearLog(
+        `ERROR: Error al cargar datos: ${error.message}`,
+        user.userId
+      );
+      toast.error("Error", {
+        description: "No se pudieron cargar los horarios laborales.",
+        richColors: true,
+      });
+      setLoading(false);
+
+      // Si hay error, usamos los datos de prueba para los horarios
+      setHorarios(horariosDemo);
+      setUsuarios(usuariosDemo);
+    }
+  }, [currentPage, usersPerPage, terminoBusqueda, user.userId]);
+
+  useEffect(() => {
     fetchData();
-  }, [user.userId]);
+  }, [fetchData]);
 
   // Función para cambiar el estado del usuario (habilitado/inhabilitado)
   const toggleEstadoUsuario = async (id) => {
@@ -230,22 +259,25 @@ export default function VerUsuario() {
       });
     }
   };
-  // Filtrar usuarios según el término de búsqueda, estado y departamento
-  const usuariosFiltrados = usuarios.filter((usuario) => {
-    // Filtrar por término de búsqueda (nombre, apellido o cédula)
-    const coincideBusqueda =
-      usuario.nombre.toLowerCase().includes(terminoBusqueda.toLowerCase()) ||
-      usuario.apellido.toLowerCase().includes(terminoBusqueda.toLowerCase()) ||
-      usuario.cedula.includes(terminoBusqueda);
-    return coincideBusqueda;
-  });
+  // Si se recibieron todos los usuarios en un array (fallback legado/test), filtramos y cortamos localmente;
+  // de lo contrario, el backend ya entregó la página filtrada.
+  const requierePaginacionLocal = Array.isArray(usuarios) && usuarios.length > usersPerPage;
+
+  const usuariosFiltrados = requierePaginacionLocal
+    ? usuarios.filter((usuario) => {
+        const coincideBusqueda =
+          usuario.nombre.toLowerCase().includes(terminoBusqueda.toLowerCase()) ||
+          usuario.apellido.toLowerCase().includes(terminoBusqueda.toLowerCase()) ||
+          usuario.cedula.includes(terminoBusqueda);
+        return coincideBusqueda;
+      })
+    : usuarios;
+
   const indexOfLastUser = currentPage * usersPerPage;
   const indexOfFirstUser = indexOfLastUser - usersPerPage;
-  const usuariosPaginados = isDesktop
+  const usuariosPaginados = isDesktop && requierePaginacionLocal
     ? usuariosFiltrados.slice(indexOfFirstUser, indexOfLastUser)
-    : usuariosFiltrados; // En móvil muestra todos los usuarios
-  // Calcula el número total de páginas
-  const totalPages = Math.ceil(usuariosFiltrados.length / usersPerPage);
+    : usuariosFiltrados;
 
   // Reemplaza la función eliminarUsuario actual con esta
   const eliminarUsuario = (id) => {

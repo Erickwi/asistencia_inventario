@@ -39,7 +39,7 @@ describe("VerUsuario", () => {
     // Ahora mockeamos los métodos directamente de la instancia 'api'
     api.get.mockImplementation((url) => {
       // <--- CAMBIO: usa 'api.get'
-      if (url === "/usuarios") {
+      if (url === "/usuarios" || url.startsWith("/usuarios/paginados") || url.startsWith("/usuarios")) {
         // <--- CAMBIO: usa la ruta relativa
         return Promise.resolve({
           data: [
