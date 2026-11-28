@@ -99,69 +99,96 @@ const ProfilePage = () => {
   const passwordsMatch = password === confirmPassword && password.length > 0;
 
   useEffect(() => {
-    const userId = user?.userId || getUserIdFromToken();
-    if (userId) {
-      const fetchUserData = async () => {
-        setLoading(true);
-        try {
-          const response = await api.get(`/usuarios/${userId}`);
-          const data = response.data;
-          setUserData(data);
+    const fetchUserData = async () => {
+      setLoading(true);
+      try {
+        const response = await api.get("/usuarios/perfil");
+        const data = response.data;
+        setUserData(data);
 
-          reset({
-            nombre: data.nombre || "",
-            apellido: data.apellido || "",
-            email: data.email || "",
-            password: "",
-            confirmPassword: "",
-          });
-        } catch (e) {
-          console.error("Error al cargar datos del usuario:", e);
-          toast.error("No se pudieron cargar los datos del perfil");
-        } finally {
-          setLoading(false);
+        reset({
+          nombre: data.nombre || "",
+          apellido: data.apellido || "",
+          email: data.email || "",
+          password: "",
+          confirmPassword: "",
+        });
+      } catch (e) {
+        // Fallback en caso de necesitar ID explícito
+        const userId = user?.userId || getUserIdFromToken();
+        if (userId) {
+          try {
+            const fallbackRes = await api.get(`/usuarios/${userId}`);
+            const data = fallbackRes.data;
+            setUserData(data);
+            reset({
+              nombre: data.nombre || "",
+              apellido: data.apellido || "",
+              email: data.email || "",
+              password: "",
+              confirmPassword: "",
+            });
+            return;
+          } catch (fallbackErr) {
+            console.error("Error al cargar datos del usuario:", fallbackErr);
+          }
         }
-      };
+        console.error("Error al cargar datos del usuario:", e);
+        toast.error("No se pudieron cargar los datos del perfil");
+      } finally {
+        setLoading(false);
+      }
+    };
 
-      fetchUserData();
-    } else {
-      setLoading(false);
-    }
+    fetchUserData();
   }, [user?.userId, reset]);
 
   const onSubmit = async (values) => {
-    const userId = user?.userId || getUserIdFromToken();
-    if (!userId || !userData) {
-      toast.error("No se pudo identificar al usuario.");
-      return;
-    }
-
     setSaving(true);
     try {
-      const updatedUser = {
-        ...userData,
+      const payload = {
         nombre: values.nombre,
         apellido: values.apellido,
         email: values.email,
-        user: values.email ? values.email.split("@")[0] : userData.user,
       };
 
       if (values.password && values.password.trim() !== "") {
-        updatedUser.password = values.password;
+        payload.password = values.password;
       }
 
-      await api.put(`/usuarios/${userId}`, updatedUser);
+      let response;
+      try {
+        response = await api.put("/usuarios/perfil", payload);
+      } catch (perfilErr) {
+        // Fallback hacia endpoint por ID si es necesario
+        const userId = user?.userId || getUserIdFromToken();
+        if (userId && userData) {
+          const fallbackUser = {
+            ...userData,
+            ...payload,
+            user: values.email ? values.email.split("@")[0] : userData.user,
+          };
+          response = await api.put(`/usuarios/${userId}`, fallbackUser);
+        } else {
+          throw perfilErr;
+        }
+      }
 
       toast.success("Perfil actualizado correctamente", {
         richColors: true,
       });
 
-      await crearLog(
-        `INFO: Perfil actualizado por el usuario ${userId}`,
-        userId
-      );
+      const userId = user?.userId || getUserIdFromToken() || response?.data?.id;
+      if (userId) {
+        await crearLog(
+          `INFO: Perfil actualizado por el usuario ${userId}`,
+          userId
+        );
+      }
 
-      setUserData(updatedUser);
+      if (response?.data) {
+        setUserData(response.data);
+      }
       if (setUser) {
         setUser((prev) =>
           prev
@@ -187,10 +214,13 @@ const ProfilePage = () => {
       toast.error(typeof errMsg === "string" ? errMsg : "Error al actualizar el perfil", {
         richColors: true,
       });
-      await crearLog(
-        `ERROR: Error al actualizar perfil: ${err.message}`,
-        userId
-      );
+      const userId = user?.userId || getUserIdFromToken();
+      if (userId) {
+        await crearLog(
+          `ERROR: Error al actualizar perfil: ${err.message}`,
+          userId
+        );
+      }
     } finally {
       setSaving(false);
     }
