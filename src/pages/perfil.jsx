@@ -1,5 +1,4 @@
 import { useState, useEffect } from "react";
-import { jwtDecode } from "jwt-decode";
 import {
   Form,
   FormControl,
@@ -18,9 +17,12 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { toast } from "sonner";
 import { Eye, EyeOff } from "lucide-react";
 import { crearLog } from "@/utils/logs";
+import { useUser } from "@/utils/UserContext";
+import { getUserIdFromToken } from "@/pages/auth/auth";
+
 const nameRegex = /^[A-Za-zÁÉÍÓÚáéíóúÑñÜü\s]+$/;
 const passwordRegex =
-  /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[@$!%*?&._\-]).{12,}$/;
+  /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[@$!%*?&._-]).{12,}$/;
 
 const profileFormSchema = z
   .object({
@@ -69,32 +71,12 @@ const profileFormSchema = z
   );
 
 const ProfilePage = () => {
+  const { user, setUser } = useUser() || {};
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(null);
+  const [saving, setSaving] = useState(false);
+  const [userData, setUserData] = useState(null);
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
-  const [windowSize, setWindowSize] = useState({
-    width: typeof window !== "undefined" ? window.innerWidth : 0,
-    height: typeof window !== "undefined" ? window.innerHeight : 0,
-  });
-
-  useEffect(() => {
-    const handleResize = () =>
-      setWindowSize({ width: window.innerWidth, height: window.innerHeight });
-    window.addEventListener("resize", handleResize);
-    return () => window.removeEventListener("resize", handleResize);
-  }, []);
-
-  const isDesktop = windowSize.width >= 768; // md: 768px breakpoint
-  const availableHeight = isDesktop
-    ? windowSize.height - 200 // ajusta 200px según header + paddings
-    : undefined;
-  const inputHeight = isDesktop
-    ? Math.max(15, Math.floor((availableHeight || 400) / 13)) // mínimo 15px
-    : 32;
-  const labelHeight = isDesktop
-    ? Math.max(8, Math.floor(inputHeight / 12)) // mínimo 8px
-    : 15;
 
   const form = useForm({
     resolver: zodResolver(profileFormSchema),
@@ -109,7 +91,7 @@ const ProfilePage = () => {
     reValidateMode: "onChange",
   });
 
-  const { handleSubmit, setValue, watch } = form;
+  const { handleSubmit, watch, reset } = form;
 
   const password = watch("password");
   const confirmPassword = watch("confirmPassword");
@@ -117,94 +99,113 @@ const ProfilePage = () => {
   const passwordsMatch = password === confirmPassword && password.length > 0;
 
   useEffect(() => {
-    const token = localStorage.getItem("token");
-    if (token) {
-      try {
-        const decodedToken = jwtDecode(token);
-        const userId = decodedToken.userId;
+    const userId = user?.userId || getUserIdFromToken();
+    if (userId) {
+      const fetchUserData = async () => {
+        setLoading(true);
+        try {
+          const response = await api.get(`/usuarios/${userId}`);
+          const data = response.data;
+          setUserData(data);
 
-        const fetchUserData = async () => {
-          setLoading(true);
-          try {
-            const response = await api.get(`/usuarios/${userId}`);
-            const data = response.data;
+          reset({
+            nombre: data.nombre || "",
+            apellido: data.apellido || "",
+            email: data.email || "",
+            password: "",
+            confirmPassword: "",
+          });
+        } catch (e) {
+          console.error("Error al cargar datos del usuario:", e);
+          toast.error("No se pudieron cargar los datos del perfil");
+        } finally {
+          setLoading(false);
+        }
+      };
 
-            setValue("nombre", data.nombre);
-            setValue("apellido", data.apellido);
-            setValue("email", data.email);
-          } catch (e) {
-            setError(e.response?.data?.message || e.message);
-          } finally {
-            setLoading(false);
-          }
-        };
-
-        fetchUserData();
-      } catch (e) {
-        setError("Invalid token");
-        setLoading(false);
-        console.error("Error decoding token:", e);
-      }
+      fetchUserData();
     } else {
-      console.warn("No token found");
       setLoading(false);
     }
-  }, [setValue]);
+  }, [user?.userId, reset]);
 
   const onSubmit = async (values) => {
-    const token = localStorage.getItem("token");
-    try {
-      const decodedToken = jwtDecode(token);
-      const userId = decodedToken.userId;
+    const userId = user?.userId || getUserIdFromToken();
+    if (!userId || !userData) {
+      toast.error("No se pudo identificar al usuario.");
+      return;
+    }
 
-      const updateData = {
+    setSaving(true);
+    try {
+      const updatedUser = {
+        ...userData,
         nombre: values.nombre,
         apellido: values.apellido,
         email: values.email,
+        user: values.email ? values.email.split("@")[0] : userData.user,
       };
 
-      if (values.password) {
-        updateData.password = values.password;
+      if (values.password && values.password.trim() !== "") {
+        updatedUser.password = values.password;
       }
 
-      try {
-        await api.patch(`/usuarios/${userId}`, updateData);
-        toast.success("Perfil actualizado correctamente", {
-          richColors: true,
-        });
-        await crearLog(
-          `INFO: Perfil actualizado por el usuario ${userId}`,
-          userId
+      await api.put(`/usuarios/${userId}`, updatedUser);
+
+      toast.success("Perfil actualizado correctamente", {
+        richColors: true,
+      });
+
+      await crearLog(
+        `INFO: Perfil actualizado por el usuario ${userId}`,
+        userId
+      );
+
+      setUserData(updatedUser);
+      if (setUser) {
+        setUser((prev) =>
+          prev
+            ? { ...prev, nombre: values.nombre, apellido: values.apellido, email: values.email }
+            : prev
         );
-      } catch (err) {
-        toast.error("Error al actualizar el perfil", {
-          richColors: true,
-        });
-        await crearLog(
-          `ERROR: Error al actualizar perfil: ${err.message}`,
-          userId
-        );
-        setError(err.response?.data?.message || err.message);
       }
-    } catch (e) {
-      setError("Invalid token");
-      console.error("Error decoding token:", e);
+
+      reset({
+        nombre: values.nombre,
+        apellido: values.apellido,
+        email: values.email,
+        password: "",
+        confirmPassword: "",
+      });
+    } catch (err) {
+      console.error("Error al actualizar perfil:", err);
+      const errMsg =
+        err.response?.data?.mensaje ||
+        err.response?.data?.message ||
+        err.message ||
+        "Error al actualizar el perfil";
+      toast.error(typeof errMsg === "string" ? errMsg : "Error al actualizar el perfil", {
+        richColors: true,
+      });
+      await crearLog(
+        `ERROR: Error al actualizar perfil: ${err.message}`,
+        userId
+      );
+    } finally {
+      setSaving(false);
     }
   };
 
   if (loading) {
-    return <div>Loading...</div>;
-  }
-
-  if (error) {
-    return <div>Error: {error}</div>;
+    return (
+      <div className="flex justify-center items-center min-h-[calc(100vh-4rem)]">
+        <p className="text-sm text-muted-foreground">Cargando perfil...</p>
+      </div>
+    );
   }
 
   return (
-    <div
-      className="flex justify-center items-center min-h-[calc(100vh-4rem)] py-8"
-      style={isDesktop ? { minHeight: availableHeight } : {}}
-    >
+    <div className="flex justify-center items-center min-h-[calc(100vh-4rem)] py-8">
       <Card className="w-full max-w-md">
         <CardHeader>
           <CardTitle className="text-base sm:text-lg">Editar Perfil</CardTitle>
@@ -217,16 +218,12 @@ const ProfilePage = () => {
                 name="nombre"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel
-                      className="text-xs md:text-[13px] sm:text-sm"
-                      style={{ minHeight: labelHeight }}
-                    >
+                    <FormLabel className="text-xs md:text-[13px] sm:text-sm">
                       Nombre
                     </FormLabel>
                     <FormControl>
                       <Input
                         className="text-xs md:text-[13px] sm:text-sm"
-                        style={{ minHeight: inputHeight }}
                         placeholder="Nombre"
                         {...field}
                       />
@@ -240,16 +237,12 @@ const ProfilePage = () => {
                 name="apellido"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel
-                      className="text-xs md:text-[13px] sm:text-sm"
-                      style={{ minHeight: labelHeight }}
-                    >
+                    <FormLabel className="text-xs md:text-[13px] sm:text-sm">
                       Apellido
                     </FormLabel>
                     <FormControl>
                       <Input
                         className="text-xs md:text-[13px] sm:text-sm"
-                        style={{ minHeight: inputHeight }}
                         placeholder="Apellido"
                         {...field}
                       />
@@ -263,10 +256,7 @@ const ProfilePage = () => {
                 name="email"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel
-                      className="text-xs md:text-[13px] sm:text-sm"
-                      style={{ minHeight: labelHeight }}
-                    >
+                    <FormLabel className="text-xs md:text-[13px] sm:text-sm">
                       Correo
                     </FormLabel>
                     <FormControl>
@@ -274,7 +264,6 @@ const ProfilePage = () => {
                         className="text-xs md:text-[13px] sm:text-sm"
                         placeholder="Correo"
                         type="email"
-                        style={{ minHeight: inputHeight }}
                         {...field}
                       />
                     </FormControl>
@@ -287,10 +276,7 @@ const ProfilePage = () => {
                 name="password"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel
-                      className="text-xs md:text-[13px] sm:text-sm"
-                      style={{ minHeight: labelHeight }}
-                    >
+                    <FormLabel className="text-xs md:text-[13px] sm:text-sm">
                       Nueva Contraseña
                     </FormLabel>
                     <FormControl>
@@ -299,7 +285,6 @@ const ProfilePage = () => {
                           className="text-xs md:text-[13px] sm:text-sm pr-10"
                           placeholder="Nueva Contraseña"
                           type={showPassword ? "text" : "password"}
-                          style={{ minHeight: inputHeight }}
                           {...field}
                         />
                         <button
@@ -329,8 +314,7 @@ const ProfilePage = () => {
                 name="confirmPassword"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel className="text-xs md:text-[13px] sm:text-sm"
-                      style={{ minHeight: labelHeight }}>
+                    <FormLabel className="text-xs md:text-[13px] sm:text-sm">
                       Confirmar Contraseña
                     </FormLabel>
                     <FormControl>
@@ -338,7 +322,6 @@ const ProfilePage = () => {
                         <Input
                           className="text-xs md:text-[13px] sm:text-sm pr-10"
                           placeholder="Confirmar Contraseña"
-                          style={{ minHeight: inputHeight }}
                           type={showConfirmPassword ? "text" : "password"}
                           {...field}
                         />
@@ -356,10 +339,11 @@ const ProfilePage = () => {
                         </button>
                       </div>
                     </FormControl>
+                    <FormMessage className="text-xs md:text-[13px] sm:text-sm" />
                   </FormItem>
                 )}
               />
-              {/* Mensaje en tiempo real */}
+
               {showPasswordMatch && (
                 <p
                   className={`text-xs md:text-[13px] sm:text-sm ${
@@ -371,13 +355,14 @@ const ProfilePage = () => {
                     : "Las contraseñas no coinciden"}
                 </p>
               )}
+
               <Button
                 type="submit"
                 variant="blue"
-                className="text-xs md:text-[13px] sm:text-sm"
-                style={{ minHeight: inputHeight }}
+                className="text-xs md:text-[13px] sm:text-sm w-full"
+                disabled={saving}
               >
-                Actualizar Datos
+                {saving ? "Guardando..." : "Actualizar Datos"}
               </Button>
             </form>
           </Form>
