@@ -25,8 +25,9 @@ export function UserProvider({ children }) {
         api.get(`/usuarios/${decoded.userId}`)
       ]);
       const rol = rolResponse.data;
-      const aceptoTerminos = usuarioResponse.data.aceptoTerminos;
-      const userData = { ...decoded, rol, aceptoTerminos };
+      const usuarioData = usuarioResponse.data || {};
+      const aceptoTerminos = usuarioData.aceptoTerminos;
+      const userData = { ...decoded, ...usuarioData, rol, aceptoTerminos };
       setUser(userData);
 
       // Redirección si corresponde

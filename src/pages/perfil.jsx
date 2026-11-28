@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import {
   Form,
   FormControl,
@@ -77,6 +77,7 @@ const ProfilePage = () => {
   const [userData, setUserData] = useState(null);
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
+  const lastSubmitRef = useRef(0);
 
   const form = useForm({
     resolver: zodResolver(profileFormSchema),
@@ -93,10 +94,21 @@ const ProfilePage = () => {
 
   const { handleSubmit, watch, reset } = form;
 
-  const password = watch("password");
-  const confirmPassword = watch("confirmPassword");
+  const watchedValues = watch();
+  const password = watchedValues.password;
+  const confirmPassword = watchedValues.confirmPassword;
   const showPasswordMatch = password && confirmPassword;
   const passwordsMatch = password === confirmPassword && password.length > 0;
+
+  // Dirty check: detectar si realmente hubo algún cambio respecto a los datos cargados
+  const hasChanges = Boolean(
+    userData && (
+      (watchedValues.nombre || "").trim() !== (userData.nombre || "").trim() ||
+      (watchedValues.apellido || "").trim() !== (userData.apellido || "").trim() ||
+      (watchedValues.email || "").trim() !== (userData.email || "").trim() ||
+      (watchedValues.password && watchedValues.password.trim() !== "")
+    )
+  );
 
   useEffect(() => {
     const fetchUserData = async () => {
@@ -144,6 +156,20 @@ const ProfilePage = () => {
   }, [user?.userId, reset]);
 
   const onSubmit = async (values) => {
+    // 1. Dirty check: No enviar solicitud si nada cambió
+    if (!hasChanges) {
+      toast.info("No se han detectado cambios para actualizar.");
+      return;
+    }
+
+    // 2. Rate limiting frontend: Prevenir spam de clics rápidos (mínimo 2 segundos entre intentos)
+    const now = Date.now();
+    if (now - lastSubmitRef.current < 2000) {
+      toast.warning("Por favor espera un momento antes de volver a guardar.");
+      return;
+    }
+    lastSubmitRef.current = now;
+
     setSaving(true);
     try {
       const payload = {
@@ -390,9 +416,9 @@ const ProfilePage = () => {
                 type="submit"
                 variant="blue"
                 className="text-xs md:text-[13px] sm:text-sm w-full"
-                disabled={saving}
+                disabled={saving || !hasChanges}
               >
-                {saving ? "Guardando..." : "Actualizar Datos"}
+                {saving ? "Guardando..." : hasChanges ? "Actualizar Datos" : "Sin Cambios"}
               </Button>
             </form>
           </Form>

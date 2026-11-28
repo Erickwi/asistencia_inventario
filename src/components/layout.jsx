@@ -97,25 +97,37 @@ export default function Layout() {
   const isActive = (path) => {
     return location.pathname === path
   }
-useEffect(() => {
-  const fetchUserInfo = async () => {
-    const userId = getUserIdFromToken();
-    if (!userId) return;
-
-    try {
-      const res = await api.get(`/usuarios/${userId}`);
-      const { nombre, apellido } = res.data;
-      if (nombre && apellido) {
-        const initials = `${nombre[0]}${apellido[0]}`.toUpperCase();
-        setUserInitials(initials);
+  useEffect(() => {
+    if (user?.nombre && user?.apellido) {
+      const n = user.nombre.trim();
+      const a = user.apellido.trim();
+      if (n && a) {
+        setUserInitials(`${n[0]}${a[0]}`.toUpperCase());
+        return;
       }
-    } catch (error) {
-      console.error("Error al obtener datos del usuario:", error);
     }
-  };
 
-  fetchUserInfo();
-}, []);
+    const fetchUserInfo = async () => {
+      const userId = user?.userId || getUserIdFromToken();
+      if (!userId) return;
+
+      try {
+        const res = await api.get(`/usuarios/${userId}`);
+        const { nombre, apellido } = res.data;
+        if (nombre && apellido) {
+          const initials = `${nombre.trim()[0]}${apellido.trim()[0]}`.toUpperCase();
+          setUserInitials(initials);
+          if (setUser) {
+            setUser((prev) => (prev ? { ...prev, nombre, apellido } : { ...res.data }));
+          }
+        }
+      } catch (error) {
+        console.error("Error al obtener datos del usuario:", error);
+      }
+    };
+
+    fetchUserInfo();
+  }, [user?.nombre, user?.apellido, user?.userId, setUser]);
 
   return (
     <SidebarProvider defaultOpen={defaultOpen}>
